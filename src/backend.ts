@@ -100,6 +100,8 @@ export interface TournamentMetadata {
 export interface PlayerRecord<T extends object = Record<string, unknown>> extends AuditedRecord<T> {
   /** Organizer-controlled identity link; membership authorization never trusts this field. */
   memberUid?: string | null
+  /** Per-round tee choice; writable by the organizer or the linked player. */
+  teeIds?: Record<string, string>
 }
 
 export interface SyncState {
@@ -325,6 +327,17 @@ export async function savePlayer(id: string, playerId: string, data: object, mem
     ? audit(data, user.uid) : { ...audit(data, user.uid), memberUid }
   await setDoc(doc(tournamentRef(id), 'players', safeId(playerId)), fields, {
     mergeFields: Object.keys(fields),
+  })
+}
+
+/** The organizer or the player linked to this browser chooses the tee for one round. */
+export async function savePlayerTee(id: string, playerId: string, roundId: string, teeId: string): Promise<void> {
+  const user = await ensureAnonymousAuth()
+  if (!/^round[123]$/.test(roundId) || !/^[A-Za-z0-9_-]{1,64}$/.test(teeId)) throw new Error('Invalid round or tee.')
+  await updateDoc(doc(tournamentRef(id), 'players', safeId(playerId)), {
+    [`teeIds.${roundId}`]: teeId,
+    updatedBy: user.uid,
+    updatedAt: serverTimestamp(),
   })
 }
 

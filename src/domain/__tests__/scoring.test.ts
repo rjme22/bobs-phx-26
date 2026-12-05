@@ -224,19 +224,21 @@ describe('round segments, teams, and ranks', () => {
     ]))).toThrow();
   });
 
-  it('seeds exactly the three requested courses using only verified names and TODO null facts', () => {
+  it('seeds the three requested courses with consistent published scorecards', () => {
     expect(SEEDED_COURSES.map(course => course.name)).toEqual([
       'TPC Scottsdale - Stadium Course', 'Troon North - Monument', 'Troon North - Pinnacle',
     ]);
-    for (const course of SEEDED_COURSES) {
-      expect(course.dataStatus).toBe('TODO');
+    const pars = [71, 72, 71];
+    SEEDED_COURSES.forEach((course, i) => {
+      expect(course.dataStatus).toBe('verified');
       expect(course.holes).toHaveLength(18);
-      expect(course.holes.every(hole => hole.par === null && hole.strokeIndex === null && hole.yardage === null)).toBe(true);
-      expect(course.tees.every(tee => tee.rating === null && tee.slope === null)).toBe(true);
-      const result = scorePlayer(course, { player: { id: 'a', name: 'A', index: 10 }, teeId: 'todo' }, scores());
-      expect(result.playingHandicap).toBeNull();
-      expect(result.totals['18'].netStableford).toBe(0);
-      expect(result.totals['18'].flagged).toBe(true);
-    }
+      expect(course.holes.reduce((n, h) => n + (h.par ?? 0), 0)).toBe(pars[i]);
+      expect([...course.holes.map(h => h.strokeIndex)].sort((a, b) => a! - b!)).toEqual(Array.from({ length: 18 }, (_, j) => j + 1));
+      expect(course.tees.some(t => t.id === course.defaultTeeId && t.rating !== null && t.slope !== null)).toBe(true);
+      for (const tee of course.tees) {
+        expect(tee.holeYardages).toHaveLength(18);
+        expect(tee.holeYardages.reduce((n, y) => n! + (y ?? 0), 0)).toBe(tee.yardage);
+      }
+    });
   });
 });

@@ -2,11 +2,11 @@ import { Link } from 'react-router-dom';
 import type { Settings, ScoreMap } from './model';
 import { courseReady, roundHasScores } from './model';
 
-export default function Home({ settings, scores, setRound, local }: { settings: Settings; scores: ScoreMap; setRound: (i: number) => void; local: boolean }) {
+export default function Home({ settings, scores, setRound, local, organizer }: { settings: Settings; scores: ScoreMap; setRound: (i: number) => void; local: boolean; organizer: boolean }) {
   return <>
     <section className="hero"><div className="eyebrow">The Scottsdale trip</div><h2>{settings.name}</h2><p>Three rounds. One group. Every shot and friendly wager in one place.</p><div className="row"><span>{settings.players.length} golfers · {settings.teams.length} teams</span><span className="pill" style={{ color: '#123f32' }}>{settings.mode === 'stroke' ? 'Stroke Play' : 'Stableford'}</span></div></section>
     {local && <p className="notice">Local-only demo. Live sharing requires Firebase configuration. Your scores persist in this browser only.</p>}
-    {settings.courses.some(c => !courseReady(c)) && <p className="notice">Organizer action: verified hole pars, unique SIs and tee ratings/slopes are still TODO. Scoring stays blocked for incomplete courses. <Link to="/setup">Open setup</Link></p>}
+    {organizer && settings.courses.some(c => !courseReady(c)) && <p className="notice">A course is missing pars, stroke indexes or a rated tee, so scoring is blocked there. <Link to="/setup">Fix course data</Link></p>}
     <div className="row"><h2>The itinerary</h2><span className="muted">Exactly 3 rounds</span></div>
     {settings.rounds.map((r, i) => <section className="card" key={r.id}>
       <div className="row"><span className="eyebrow">Round 0{i + 1}</span><span className="pill">{roundHasScores(scores, r.id) ? 'In play' : 'Upcoming'}</span></div>

@@ -4,7 +4,7 @@ import {
   type RoundResult, type Round as DomainRound, type HoleScore, type SegmentTotal,
   type CarryoverInput, type PairingPayment, type BetConfig,
 } from './domain';
-import { courseReady, playerRound, roundTeams, scoreKey } from './model';
+import { courseReady, teeRated, playerRound, roundTeams, scoreKey } from './model';
 import type { Settings, Score, ScoreMap, Round, Player, Team } from './model';
 
 type Metrics = { gross: number; net: number; grossPoints: number; netPoints: number };
@@ -46,7 +46,7 @@ export function handicapFor(settings: Settings, round: Round, player: Player) {
   const course = settings.courses.find(c => c.id === round.courseId)!;
   const rp = playerRound(settings, round, player);
   const tee = course.tees.find(t => t.id === rp.teeId);
-  if (!tee || !courseReady(course)) throw new Error('Complete course and tee data before calculating handicaps.');
+  if (!tee || !courseReady(course) || !teeRated(tee)) throw new Error('Complete course and tee data before calculating handicaps.');
   const courseHcp = calculateCourseHandicap(rp.handicapIndex, tee.slope, tee.rating, course.holes.reduce((n, h) => n + h.par!, 0))!;
   const playing = rp.override ?? calculatePlayingHandicap(courseHcp, settings.allowance)!;
   return { course: courseHcp, playing, strokes: course.holes.map(h => strokesOnHole(playing, h.strokeIndex!)) };

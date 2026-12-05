@@ -1,6 +1,29 @@
 import { useEffect, useState } from 'react';
-import type { BetSettings, Course, Settings, Team } from './model';
-import { randomId } from './model';
+import type { BetSettings, Course, Player, Settings, Team, Tee } from './model';
+import { randomId, teeRated, signedIndex } from './model';
+import { calculateCourseHandicap } from './domain';
+
+export function TeeSwatch({ tee }: { tee: Pick<Tee, 'color' | 'name'> }) {
+  return <span className="tee-swatch" aria-hidden="true" style={{ background: tee.color ?? 'transparent' }} />;
+}
+/** Tap-to-choose tee list showing colour, yardage, rating/slope and this golfer's course handicap. */
+export function TeePicker({ course, player, value, disabled, onChoose }: {
+  course: Course; player: Pick<Player, 'handicapIndex'>; value: string; disabled?: boolean; onChoose: (teeId: string) => void;
+}) {
+  const par = course.holes.every(h => h.par !== null) ? course.holes.reduce((n, h) => n + h.par!, 0) : null;
+  return <div className="tee-picker" role="radiogroup" aria-label={`${course.name} tees`}>
+    {course.tees.map(t => {
+      const rated = teeRated(t);
+      const ch = rated && par !== null ? calculateCourseHandicap(player.handicapIndex, t.slope, t.rating, par) : null;
+      return <button key={t.id} type="button" role="radio" aria-checked={value === t.id} className={`tee-option${value === t.id ? ' selected' : ''}`}
+        disabled={disabled || !rated} onClick={() => onChoose(t.id)}>
+        <TeeSwatch tee={t} />
+        <span className="tee-main"><strong>{t.name}</strong><small>{t.yardage ? `${t.yardage.toLocaleString()} yds` : 'Yardage TBD'}{rated ? ` · ${t.rating}/${t.slope}` : ' · not rated'}</small></span>
+        <span className="tee-hcp">{ch !== null && ch !== undefined ? <><small>CH</small>{signedIndex(ch)}</> : ''}</span>
+      </button>;
+    })}
+  </div>;
+}
 
 export function NumberField({ label, value, onChange, min, max, step = 1, placeholder = 'TODO', disabled = false }: {
   label: string; value: number | null; onChange: (value: number | null) => void;
@@ -50,25 +73,31 @@ export function TeamEditor({ settings, teams, onChange }: { settings: Settings; 
     <div className="inline"><label>New team<input value={name} placeholder="Team name" maxLength={60} onChange={e => setName(e.target.value)} /></label><button disabled={!name.trim()} onClick={() => { onChange([...teams, { id: randomId(), name: name.trim(), playerIds: [] }]); setName(''); }}>Add</button></div>
   </div>;
 }
-export function CourseEditor({ course, onChange }: { course: Course; onChange: (course: Course) => void }) {
+export function CourseEditor({ course, onChange, published }: { course: Course; onChange: (course: Course) => void; published?: Course }) {
+  const setTee = (id: string, patch: Partial<Tee>) => onChange({ ...course, tees: course.tees.map(t => t.id === id ? { ...t, ...patch } : t) });
   return <div>
-    <p className="notice">Enter verified scorecard values for the actual tees played. No course data has been guessed. SI must be unique from 1 to 18.</p>
-    {course.tees.map(tee => <div key={tee.id} className="tee-row">
-      <label>Tee name<input value={tee.name} maxLength={60} onChange={e => onChange({ ...course, tees: course.tees.map(t => t.id === tee.id ? { ...t, name: e.target.value } : t) })} /></label>
+    <p className="muted">{course.source ? `Pre-filled from published scorecards: ${course.source}` : 'Enter values from the official scorecard.'} Golfers choose their own tees on the Me tab.</p>
+    {published && <button type="button" onClick={() => { if (confirm(`Replace ${course.name} pars, stroke indexes and tees with the published scorecard?`)) onChange({ ...published, id: course.id }); }}>Reset to published scorecard</button>}
+    <h3>Tees</h3>
+    {course.tees.map(tee => <details key={tee.id} className="details tee-row"><summary><TeeSwatch tee={tee} /> {tee.name || 'Tee name'} · {tee.yardage ? `${tee.yardage} yds` : 'yardage TBD'} · {teeRated(tee) ? `${tee.rating}/${tee.slope}` : 'not rated'}</summary>
       <div className="grid2">
-        <NumberField label="Rating (50–90)" min={50} max={90} step={0.1} value={tee.rating} onChange={rating => onChange({ ...course, tees: course.tees.map(t => t.id === tee.id ? { ...t, rating } : t) })} />
-        <NumberField label="Slope (55–155)" min={55} max={155} value={tee.slope} onChange={slope => onChange({ ...course, tees: course.tees.map(t => t.id === tee.id ? { ...t, slope } : t) })} />
-        <NumberField label="Total yardage (optional)" min={0} max={10000} value={tee.yardage} onChange={yardage => onChange({ ...course, tees: course.tees.map(t => t.id === tee.id ? { ...t, yardage } : t) })} />
+        <label>Tee name<input value={tee.name} placeholder="Tee name" maxLength={60} onChange={e => setTee(tee.id, { name: e.target.value })} /></label>
+        <label>Colour<input type="color" value={tee.color ?? '#ffffff'} onChange={e => setTee(tee.id, { color: e.target.value })} /></label>
+        <NumberField label="Rating (50–90)" min={50} max={90} step={0.1} value={tee.rating} onChange={rating => setTee(tee.id, { rating })} />
+        <NumberField label="Slope (55–155)" min={55} max={155} value={tee.slope} onChange={slope => setTee(tee.id, { slope })} />
+        <NumberField label="Total yardage" min={0} max={10000} value={tee.yardage} onChange={yardage => setTee(tee.id, { yardage })} />
+        <label>Default tee<input type="radio" name={`default-${course.id}`} checked={(course.defaultTeeId ?? course.tees[0].id) === tee.id} onChange={() => onChange({ ...course, defaultTeeId: tee.id })} /></label>
       </div>
-    </div>)}
-    <button onClick={() => onChange({ ...course, tees: [...course.tees, { id: randomId(), name: 'TODO: tee name', rating: null, slope: null, yardage: null, holeYardages: Array(18).fill(null) }] })}>Add tee</button>
-    <p className="muted">Hole yardages below are an optional general reference. Tee-specific yardages can be entered below each scorecard.</p>
-    {course.holes.map((hole, i) => <div className="course-hole" key={hole.number}>
-      <strong>{hole.number}</strong>
-      <NumberField label="Par" value={hole.par} min={3} max={6} onChange={par => onChange({ ...course, holes: course.holes.map((h, j) => j === i ? { ...h, par } : h) })} />
-      <NumberField label="SI" value={hole.strokeIndex} min={1} max={18} onChange={strokeIndex => onChange({ ...course, holes: course.holes.map((h, j) => j === i ? { ...h, strokeIndex } : h) })} />
-      <NumberField label="Yards" value={hole.yardage} min={0} max={1000} onChange={yardage => onChange({ ...course, holes: course.holes.map((h, j) => j === i ? { ...h, yardage } : h) })} />
-    </div>)}
-    {course.tees.map(tee => <details className="details" key={tee.id}><summary>{tee.name}: hole yardages (optional)</summary><div className="grid2">{course.holes.map((h, i) => <NumberField key={h.number} label={`Hole ${h.number} yards`} min={0} max={1000} value={tee.holeYardages[i] ?? null} onChange={yards => onChange({ ...course, tees: course.tees.map(t => t.id === tee.id ? { ...t, holeYardages: course.holes.map((_, j) => j === i ? yards : t.holeYardages[j] ?? null) } : t) })} />)}</div></details>)}
+      <details className="details"><summary>Hole yardages</summary><div className="grid2">{course.holes.map((h, i) => <NumberField key={h.number} label={`Hole ${h.number} yards`} min={0} max={1000} value={tee.holeYardages[i] ?? null} onChange={yards => setTee(tee.id, { holeYardages: course.holes.map((_, j) => j === i ? yards : tee.holeYardages[j] ?? null) })} />)}</div></details>
+    </details>)}
+    <button onClick={() => onChange({ ...course, tees: [...course.tees, { id: randomId(), name: '', color: null, rating: null, slope: null, yardage: null, holeYardages: Array(18).fill(null) }] })}>Add tee</button>
+    <details className="details"><summary>Holes · par &amp; stroke index</summary>
+      <p className="muted">Stroke index (handicap) must be unique from 1 to 18.</p>
+      {course.holes.map((hole, i) => <div className="course-hole" key={hole.number}>
+        <strong>{hole.number}</strong>
+        <NumberField label="Par" value={hole.par} min={3} max={6} onChange={par => onChange({ ...course, holes: course.holes.map((h, j) => j === i ? { ...h, par } : h) })} />
+        <NumberField label="SI" value={hole.strokeIndex} min={1} max={18} onChange={strokeIndex => onChange({ ...course, holes: course.holes.map((h, j) => j === i ? { ...h, strokeIndex } : h) })} />
+      </div>)}
+    </details>
   </div>;
 }

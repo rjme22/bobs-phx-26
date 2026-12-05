@@ -149,6 +149,20 @@ describe.skipIf(!enabled)('Firestore authorization (emulator)', () => {
     await assertFails(batch.commit())
   })
 
+  it('lets only the linked player change their own tee choice', async () => {
+    await join(guest, 'guest')
+    const player = doc(owner, 'tournaments', 'event', 'players', 'player')
+    const asGuest = doc(guest, 'tournaments', 'event', 'players', 'player')
+    const teeUpdate = (teeId: string) => ({ 'teeIds.round1': teeId, updatedBy: 'guest', updatedAt: serverTimestamp() })
+    await assertFails(updateDoc(asGuest, teeUpdate('gold')))
+    await assertSucceeds(setDoc(player, { ...audit('owner', { id: 'player', name: 'Player', index: 0 }), memberUid: 'guest' }))
+    await assertSucceeds(updateDoc(asGuest, teeUpdate('gold')))
+    await assertFails(updateDoc(asGuest, teeUpdate('bad tee!')))
+    await assertFails(updateDoc(asGuest, { 'teeIds.round9': 'gold', updatedBy: 'guest', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(asGuest, { ...teeUpdate('gold'), memberUid: 'stranger' }))
+    await assertFails(updateDoc(asGuest, { 'data.name': 'Hacked', updatedBy: 'guest', updatedAt: serverTimestamp() }))
+  })
+
   it('keeps settings and roster organizer-only but allows audited scoring by any member', async () => {
     await join(guest, 'guest')
     await assertSucceeds(setDoc(doc(owner, 'tournaments', 'event', 'players', 'player'), audit('owner')))

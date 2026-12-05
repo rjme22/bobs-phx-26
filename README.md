@@ -49,17 +49,28 @@ Removed browsers lose server access, but their previously cached data cannot be 
 
 ## Organizer checklist
 
-1. Create “Bobs PHX 26”, add players, link joined browser names to player cards, and assign fixed teams.
+1. **Organizer tab:** create “Bobs PHX 26” with your name and handicap, share the invite link, then approve join requests (add as a new golfer or match to an existing one) and assign fixed teams. Invitees use the **Me** tab: once linked, the app knows which golfer they are.
 2. Set exactly three round dates:
    - TPC Scottsdale - Stadium Course
    - Troon North - Monument
    - Troon North - Pinnacle
-3. **Enter verified scorecard data.** All 18 pars and unique stroke indices from 1–18, and every tee's course rating and slope, are required. Tee name, total tee yardage, hole reference yardages and tee-specific hole yardages start as TODO. Obtain the actual scorecard for the tees played from the course. No real course data is invented or implied by the seeds.
-4. Select each player's tee, handicap index and optional manual playing-handicap override per round. A plus index/handicap is entered as a **negative number**, e.g. `-2` for `+2`. Default allowance is 100%.
+3. **Course scorecards come pre-filled** from published data (see [Course data sources](#course-data-sources)). Scoring needs 18 pars, unique stroke indexes 1–18, and at least one tee with rating and slope. The organizer can edit any value or tap *Reset to published scorecard*. Tournaments created before this data existed are upgraded automatically if their courses were never edited.
+4. **Tees:** each golfer picks their own tees per round on the **Me** tab (colour, yardage, rating/slope and their resulting course handicap are shown). The organizer can set tees for anyone under Tournament settings → Rounds. A golfer's own choice wins over the round setting; otherwise the course default (Players at TPC, Gold at Troon North) applies. The organizer also sets round handicap index and optional manual playing-handicap override per round. A plus index/handicap is entered as a **negative number**, e.g. `-2` for `+2`. Default allowance is 100%.
 5. Choose Stableford (default) or Stroke Play. Team scores always aggregate **net Stableford**, with raw total default or optional average points/player. Uneven teams show an exposure warning. Optional round redraws have round-specific team standings.
 6. Confirm tournament bet defaults and any round overrides. Team Front/Back/18 defaults are $50/$50/$100; individual defaults are $25/$25/$50. Whole dollars; zero disables. Each kind has an enable toggle. Stakes lock in the app once a score is entered; organizer unlock is explicit and changes settlement. Rules restrict all settings writes to the organizer, not to a server-managed lock.
-7. Save setup. Each player chooses their own remembered player shortcut on their device.
+7. Save tournament settings with the sticky save bar. (Tee choices and roster changes save immediately.)
 
+## Course data sources
+
+Seeded in `src/domain/courses.ts` from publicly available scorecards (official club and NCRDB pages blocked automated fetches, so values were cross-checked across listings that cite them). Verify against the card on the first tee and correct in the app if needed.
+
+| Course | Par | Tees (rating/slope) | Sources |
+|---|---|---|---|
+| TPC Scottsdale – Stadium | 71 | Champions/Black 74.7/142 · Champ Combo 72.7/135 · Players 71.5/131 · Players Combo 70.8/126 · Resort 68.4/123 · Forward (women's rating only, not selectable) | USGA NCRDB #13101 (Black, Black/Blue), Par The Course |
+| Troon North – Monument | 72 | Black 73.7/149 · Gold 72.5/142 · Silver 70.1/133 · Copper 68.8/128 · Copper/Jade 66.9/124 · Jade 65.3/120 | USGA NCRDB #13177, BlueGolf, TheGrint, Par The Course |
+| Troon North – Pinnacle | 71 | Black 73.5/148 · Gold 72.1/142 · Silver 70.1/133 · Copper 69.2/128 · Copper/Jade 66.0/124 · Jade 64.5/117 | USGA NCRDB #13177, BlueGolf, TheGrint, Par The Course |
+
+Caveats: TPC lower-tee colours aren't published, so their swatch colours are approximations; TPC non-Black ratings come from a single secondary source. Hole yardages per tee are included and sum to the listed totals. Firestore rules let a linked golfer change only their own `teeIds`.
 ## Scoring and settlement conventions
 
 - Course Handicap = `round(Index × (Slope / 113) + (Rating − Par))`; Playing Handicap = `round(Course Handicap × allowance)`, unless overridden. Positive handicaps receive strokes starting at SI 1; plus handicaps give strokes starting at SI 18. More than 18 strokes repeat over all holes.

@@ -1,7 +1,7 @@
 export type Hole = { number: number; par: number | null; strokeIndex: number | null; yardage: number | null };
-export type Tee = { id: string; name: string; rating: number | null; slope: number | null; yardage: number | null; holeYardages: (number | null)[] };
-export type Course = { id: string; name: string; holes: Hole[]; tees: Tee[] };
-export type Player = { id: string; name: string; handicapIndex: number; userId?: string };
+export type Tee = { id: string; name: string; color?: string | null; rating: number | null; slope: number | null; yardage: number | null; holeYardages: (number | null)[] };
+export type Course = { id: string; name: string; holes: Hole[]; tees: Tee[]; defaultTeeId?: string; source?: string };
+export type Player = { id: string; name: string; handicapIndex: number; userId?: string; teeIds?: Record<string, string> };
 export type Team = { id: string; name: string; playerIds: string[] };
 export type RoundPlayer = { teeId: string; handicapIndex: number; override: number | null };
 export type Stakes = { front: number; back: number; full: number };
@@ -32,26 +32,62 @@ export const courseNames = SEEDED_COURSES.map(c => c.name);
 export function initialSettings(): Settings {
   return {
     name: 'Bobs PHX 26', mode: 'stableford', allowance: 1, normalizeTeams: false, redrawTeams: false,
-    courses: courseNames.map((name, i) => ({
-      id: `course${i + 1}`, name,
-      holes: Array.from({ length: 18 }, (_, j) => ({ number: j + 1, par: null, strokeIndex: null, yardage: null })),
-      tees: [{ id: 'tee1', name: 'TODO: tee name', rating: null, slope: null, yardage: null, holeYardages: Array(18).fill(null) }],
-    })),
+    courses: courseNames.map((_, i) => publishedCourse(i)),
     players: [], teams: [],
     rounds: courseNames.map((_, i) => ({ id: `round${i + 1}`, courseId: `course${i + 1}`, date: '', players: {}, teams: null, bets: null, betsUnlocked: false })),
     bets: structuredClone(defaultBets),
   };
 }
+export const teeRated = (t: Tee) => t.rating !== null && t.rating >= 50 && t.rating <= 90 && t.slope !== null && Number.isInteger(t.slope) && t.slope >= 55 && t.slope <= 155;
+/** Holes complete and at least one rated tee; unrated tees stay unselectable for scoring. */
 export function courseReady(course: Course): boolean {
   return course.holes.length === 18 && course.holes.every(h => h.par !== null && h.par >= 3 && h.par <= 6 && Number.isInteger(h.par) && h.strokeIndex !== null && Number.isInteger(h.strokeIndex) && h.strokeIndex >= 1 && h.strokeIndex <= 18) &&
     new Set(course.holes.map(h => h.strokeIndex)).size === 18 &&
-    course.tees.length > 0 && course.tees.every(t => t.rating !== null && t.rating >= 50 && t.rating <= 90 && t.slope !== null && Number.isInteger(t.slope) && t.slope >= 55 && t.slope <= 155);
+    course.tees.some(teeRated);
 }
 export function roundTeams(settings: Settings, round: Round): Team[] {
   return settings.redrawTeams && round.teams ? round.teams : settings.teams;
 }
+/** Scorecard data published by the course (see src/domain/courses.ts) as an editable app course. */
+export function publishedCourse(index: number): Course {
+  const seed = SEEDED_COURSES[index];
+  return {
+    id: `course${index + 1}`, name: seed.name, defaultTeeId: seed.defaultTeeId, source: seed.source,
+    holes: seed.holes.map(h => ({ number: h.number, par: h.par, strokeIndex: h.strokeIndex, yardage: null })),
+    tees: seed.tees.map(t => ({
+      id: t.id, name: t.name, color: t.color ?? null, rating: t.rating, slope: t.slope,
+      yardage: t.yardage ?? null, holeYardages: t.holeYardages ?? Array(18).fill(null),
+    })),
+  };
+}
+export function defaultTee(course: Course): Tee {
+  return course.tees.find(t => t.id === course.defaultTeeId) ?? course.tees[0];
+}
+/** The player's own tee choice wins, then the organizer's round entry, then the course default. */
 export function playerRound(settings: Settings, round: Round, player: Player): RoundPlayer {
-  return round.players[player.id] ?? { teeId: settings.courses.find(c => c.id === round.courseId)!.tees[0].id, handicapIndex: player.handicapIndex, override: null };
+  const course = settings.courses.find(c => c.id === round.courseId)!;
+  const base = round.players[player.id] ?? { teeId: defaultTee(course).id, handicapIndex: player.handicapIndex, override: null };
+  const has = (teeId?: string) => !!teeId && course.tees.some(t => t.id === teeId);
+  const teeId = has(player.teeIds?.[round.id]) ? player.teeIds![round.id] : has(base.teeId) ? base.teeId : defaultTee(course).id;
+  return { ...base, teeId };
+}
+/** Replace untouched TODO placeholder courses from older tournaments with the published scorecards. */
+export function upgradeCourses(settings: Settings): Settings {
+  let changed = false;
+  const courses = settings.courses.map((course, i) => {
+    const untouched = course.holes.every(h => h.par === null && h.strokeIndex === null) && course.tees.every(t => t.rating === null && t.slope === null);
+    if (!untouched || !SEEDED_COURSES[i]) return course;
+    changed = true;
+    return { ...publishedCourse(i), id: course.id };
+  });
+  if (!changed) return settings;
+  const rounds = settings.rounds.map(r => {
+    const course = courses.find(c => c.id === r.courseId)!;
+    const players = Object.fromEntries(Object.entries(r.players).map(([pid, rp]) =>
+      [pid, course.tees.some(t => t.id === rp.teeId) ? rp : { ...rp, teeId: defaultTee(course).id }]));
+    return { ...r, players };
+  });
+  return { ...settings, courses, rounds };
 }
 export function roundHasScores(scores: ScoreMap, roundId: string): boolean {
   return Object.values(scores).some(s => s.roundId === roundId && s.status !== 'unplayed');

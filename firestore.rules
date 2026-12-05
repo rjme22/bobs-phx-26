@@ -44,6 +44,12 @@ service cloud.firestore {
         && scoreId == score.roundId + '_' + score.playerId + '_' + string(score.hole)
         && exists(/databases/$(database)/documents/tournaments/$(id)/players/$(score.playerId));
     }
+    function validTeeIds(tees) {
+      return tees is map && tees.keys().hasOnly(['round1', 'round2', 'round3'])
+        && (!('round1' in tees) || (tees.round1 is string && tees.round1.matches('^[A-Za-z0-9_-]{1,64}$')))
+        && (!('round2' in tees) || (tees.round2 is string && tees.round2.matches('^[A-Za-z0-9_-]{1,64}$')))
+        && (!('round3' in tees) || (tees.round3 is string && tees.round3.matches('^[A-Za-z0-9_-]{1,64}$')));
+    }
     match /invitations/{token} {
       // Knowledge of the complete random token is the bearer invitation.
       allow get: if signedIn() && token.matches('^[a-f0-9]{64}$');
@@ -108,10 +114,16 @@ service cloud.firestore {
       match /players/{playerId} {
         allow read: if member(id);
         allow create, update: if organizer(id) && auditedValues()
-          && request.resource.data.keys().hasOnly(['data', 'updatedBy', 'updatedAt', 'memberUid'])
+          && request.resource.data.keys().hasOnly(['data', 'updatedBy', 'updatedAt', 'memberUid', 'teeIds'])
           && (!('memberUid' in request.resource.data)
             || request.resource.data.memberUid == null
-            || request.resource.data.memberUid is string);
+            || request.resource.data.memberUid is string)
+          && (!('teeIds' in request.resource.data) || validTeeIds(request.resource.data.teeIds));
+        // A linked player may change only their own per-round tee choice.
+        allow update: if member(id) && auditedValues()
+          && resource.data.get('memberUid', null) == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teeIds', 'updatedBy', 'updatedAt'])
+          && validTeeIds(request.resource.data.teeIds);
         allow delete: if organizer(id);
       }
       match /rosterRequests/{uid} {

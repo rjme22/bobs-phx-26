@@ -42,7 +42,7 @@ export default function Bets({ settings, scores, roundIndex, setRound, settlemen
     <div className="segment"><button className={!tournament ? 'selected' : ''} onClick={() => setTournament(false)}>This round</button><button className={tournament ? 'selected' : ''} onClick={() => setTournament(true)}>Tournament</button></div>
     <p className="notice">Team: every losing player pays every player on the winning team the stake. Tied winning teams split that stake per winning team; winners do not pay each other. Individual: each loser pays one stake divided across winners.</p>
     {uneven && <p className="notice">Uneven teams: points use {settings.normalizeTeams ? 'average per player' : 'raw totals'}. Dollar exposure still depends on the number of winning opponents. Normalizing points does not normalize money.</p>}
-    {!settings.courses.every(courseReady) && <p className="notice">Bets for courses with TODO values cannot be evaluated. Complete scorecard setup before play.</p>}
+    {!settings.courses.every(courseReady) && <p className="notice">Bets can’t be evaluated for a course missing scorecard data.</p>}
     {!settlement && selected.map(b => <section className="card" key={b.id}>
       <div className="row"><h3>{b.title}</h3><span className="pill">{!b.enabled ? 'Off' : b.complete ? 'Complete' : 'Live / provisional'}</span></div>
       {b.enabled ? <><p className="leader-name">{b.leaders.length ? b.leaders.join(' / ') : 'Waiting for entrants'}</p>
