@@ -57,11 +57,11 @@ export function strokesOnHole(handicap: number, strokeIndex: number): number {
   return givenBack === 0 ? 0 : -givenBack;
 }
 
-/** Standard Stableford, with double eagle or better capped at five points. */
+/** Standard Stableford; four under earns six points and the formula continues. */
 export function stablefordPoints(par: number, score: number): number {
   finite(par, 'Par');
   finite(score, 'Score');
-  return Math.min(5, Math.max(0, 2 + par - score));
+  return Math.max(0, 2 + par - score);
 }
 
 export function scoreHole(hole: CourseHole, score: HoleScore | undefined, handicap: number | null): HoleResult {

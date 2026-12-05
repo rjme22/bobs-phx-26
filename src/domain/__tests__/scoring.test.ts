@@ -69,9 +69,17 @@ describe('handicaps and strokes', () => {
 
 describe('Stableford and capped stroke play', () => {
   it.each([
-    [8, 0], [6, 0], [5, 1], [4, 2], [3, 3], [2, 4], [1, 5], [0, 5],
+    [8, 0], [6, 0], [5, 1], [4, 2], [3, 3], [2, 4], [1, 5], [0, 6],
   ])('scores par four with gross/net score %i as %i points', (score, points) => {
     expect(stablefordPoints(4, score)).toBe(points);
+  });
+
+  it('awards six for a four-under condor and continues above six for high-handicap net scores', () => {
+    expect(stablefordPoints(5, 1)).toBe(6);
+    expect(scoreHole(testCourse().holes[0], { status: 'played', gross: 1 }, 36)).toMatchObject({
+      strokes: 2, gross: 1, net: -1, grossStableford: 5, netStableford: 7,
+    });
+    expect(scoreHole(testCourse().holes[0], { status: 'played', gross: 1 }, 54).netStableford).toBe(8);
   });
 
   it('retains actual played strokes, with net-double-bogey maximum only informational', () => {

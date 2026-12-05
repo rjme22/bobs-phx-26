@@ -77,9 +77,12 @@ export function teamTotal(settings: Settings, rounds: Round[], team: Team, score
     total.back.netPoints += t.totals.back.netStableford;
     total.full.netPoints += t.totals['18'].netStableford;
     total.netPoints += t.totals['18'].netStableford;
-    total.thru += t.thru;
     total.flagged += team.playerIds.reduce((n, id) => n + (result.players.find(p => p.player.id === id)?.holes.filter(h => h.flags.length).length ?? 18), 0);
   });
+  total.thru = team.playerIds.length ? Math.min(...team.playerIds.map(id => {
+    const player = settings.players.find(p => p.id === id);
+    return player ? playerTotal(settings, rounds, player, scores).thru : 0;
+  })) : 0;
   return total;
 }
 export type Pairing = { from: string; to: string; cents: number };

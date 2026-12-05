@@ -72,4 +72,10 @@ describe('app/domain integration', () => {
     s.teams[1].playerIds.pop(); s.bets.team.front = 0.5;
     expect(() => validateSettings(s)).toThrow('whole dollars');
   });
+  it('uses the lowest member tournament completion total, not a sum of round minima', () => {
+    const s = fixture(), scores: ScoreMap = {};
+    fill(scores, 'round1', 'a', 4);
+    fill(scores, 'round2', 'b', 4);
+    expect(teamTotal(s, s.rounds, s.teams[0], scores).thru).toBe(18);
+  });
 });

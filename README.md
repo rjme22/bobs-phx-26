@@ -63,7 +63,7 @@ Removed browsers lose server access, but their previously cached data cannot be 
 ## Scoring and settlement conventions
 
 - Course Handicap = `round(Index × (Slope / 113) + (Rating − Par))`; Playing Handicap = `round(Course Handicap × allowance)`, unless overridden. Positive handicaps receive strokes starting at SI 1; plus handicaps give strokes starting at SI 18. More than 18 strokes repeat over all holes.
-- Stableford: double bogey or worse 0, bogey 1, par 2, birdie 3, eagle 4, albatross or better 5. Both gross and net views are available.
+- Stableford: `max(0, 2 + par − score)`: double bogey or worse 0, bogey 1, par 2, birdie 3, eagle 4, albatross 5, four-under 6. The same formula applies to rarer gross/net scores without an artificial upper cap. Both gross and net views are available.
 - Pickup and explicitly unplayed holes earn 0 Stableford points. For these holes stroke play uses net-double-bogey (net par + 2), and every capped/missing hole remains flagged. Played holes retain actual gross/net strokes. Unentered holes are excluded from stroke totals and count 0 points; stroke rankings are provisional until complete.
 - Front 9, Back 9 and 18 totals are separate. Team thru is the minimum number of completed holes among its members. A pickup counts as completed; unplayed/missing does not. Ties share rank. Leaderboard movement is relative to the previous live update in the current view.
 - Individual bet: every losing player pays one stake divided among tied winning players; winners do not pay each other.
