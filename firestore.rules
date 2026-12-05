@@ -1,0 +1,133 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function tournament(id) {
+      return get(/databases/$(database)/documents/tournaments/$(id)).data;
+    }
+    function organizer(id) {
+      return signedIn() && tournament(id).creatorId == request.auth.uid;
+    }
+    function organizerAfter(id) {
+      return signedIn()
+        && getAfter(/databases/$(database)/documents/tournaments/$(id)).data.creatorId == request.auth.uid;
+    }
+    function member(id) {
+      return signedIn() && request.auth.uid in tournament(id).memberIds;
+    }
+    function tokenIsValid(token, id) {
+      return token is string && token.matches('^[a-f0-9]{64}$')
+        && get(/databases/$(database)/documents/invitations/$(token)).data.tournamentId == id;
+    }
+    function auditedValues() {
+      return request.resource.data.keys().hasAll(['data', 'updatedBy', 'updatedAt'])
+        && request.resource.data.data is map
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+    }
+    function auditedData() {
+      return request.resource.data.keys().hasOnly(['data', 'updatedBy', 'updatedAt']) && auditedValues();
+    }
+    function validScore(id, scoreId) {
+      let score = request.resource.data.data;
+      return score.keys().hasOnly(['roundId', 'playerId', 'hole', 'gross', 'status'])
+        && score.keys().hasAll(['roundId', 'playerId', 'hole', 'gross', 'status'])
+        && score.roundId in ['round1', 'round2', 'round3']
+        && score.playerId is string && score.playerId.matches('^[^/]+$')
+        && score.hole is int && score.hole >= 1 && score.hole <= 18
+        && (
+          (score.status == 'played' && score.gross is int && score.gross >= 1 && score.gross <= 40)
+          || (score.status in ['pickup', 'unplayed'] && score.gross == null)
+        )
+        && scoreId == score.roundId + '_' + score.playerId + '_' + string(score.hole)
+        && exists(/databases/$(database)/documents/tournaments/$(id)/players/$(score.playerId));
+    }
+    match /invitations/{token} {
+      // Knowledge of the complete random token is the bearer invitation.
+      allow get: if signedIn() && token.matches('^[a-f0-9]{64}$');
+      allow list: if false;
+      allow create: if signedIn() && token.matches('^[a-f0-9]{64}$')
+        && request.resource.data.keys().hasOnly(['tournamentId', 'creatorId', 'createdAt'])
+        && request.resource.data.keys().hasAll(['tournamentId', 'creatorId', 'createdAt'])
+        && request.resource.data.tournamentId is string
+        && organizer(request.resource.data.tournamentId)
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if organizer(resource.data.tournamentId);
+      allow update: if false;
+    }
+    match /tournaments/{id} {
+      allow get: if member(id);
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['creatorId', 'memberIds', 'createdAt'])
+        && request.resource.data.keys().hasAll(['creatorId', 'memberIds', 'createdAt'])
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.size() == request.resource.data.memberIds.toSet().size()
+        && resource.data.creatorId in request.resource.data.memberIds
+        && (
+          // The organizer can remove access, but adding access requires a valid invitation.
+          (resource.data.creatorId == request.auth.uid
+            && resource.data.memberIds.hasAll(request.resource.data.memberIds))
+          || (
+            !(request.auth.uid in resource.data.memberIds)
+            && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+            && request.resource.data.memberIds.hasAll([request.auth.uid])
+            && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+            && getAfter(/databases/$(database)/documents/tournaments/$(id)/joins/$(request.auth.uid)).data.updatedAt == request.time
+            && tokenIsValid(
+              getAfter(/databases/$(database)/documents/tournaments/$(id)/joins/$(request.auth.uid)).data.token, id)
+          )
+        );
+      allow delete: if false;
+      match /joins/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || organizer(id));
+        allow list: if false;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && !member(id)
+          && request.resource.data.keys().hasOnly(['token', 'tournamentId', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['token', 'tournamentId', 'updatedAt'])
+          && request.resource.data.tournamentId == id
+          && request.resource.data.updatedAt == request.time
+          && tokenIsValid(request.resource.data.token, id)
+          && request.auth.uid in getAfter(/databases/$(database)/documents/tournaments/$(id)).data.memberIds;
+        allow delete: if organizer(id);
+      }
+      match /settings/{settingId} {
+        allow read: if member(id);
+        allow create, update: if settingId == 'main' && organizerAfter(id) && auditedData();
+        allow delete: if organizer(id);
+      }
+      match /players/{playerId} {
+        allow read: if member(id);
+        allow create, update: if organizer(id) && auditedValues()
+          && request.resource.data.keys().hasOnly(['data', 'updatedBy', 'updatedAt', 'memberUid'])
+          && (!('memberUid' in request.resource.data)
+            || request.resource.data.memberUid == null
+            || request.resource.data.memberUid is string);
+        allow delete: if organizer(id);
+      }
+      match /rosterRequests/{uid} {
+        allow get: if member(id) && (request.auth.uid == uid || organizer(id));
+        allow list: if organizer(id);
+        allow create, update: if member(id) && request.auth.uid == uid && auditedData();
+        allow delete: if organizer(id) || (member(id) && request.auth.uid == uid);
+      }
+      match /scores/{scoreId} {
+        allow read: if member(id);
+        allow create, update: if member(id) && auditedData() && validScore(id, scoreId);
+        allow delete: if organizer(id);
+      }
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

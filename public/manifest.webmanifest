@@ -1,0 +1,14 @@
+{
+  "name": "Bobs PHX 26 Golf",
+  "short_name": "Bobs PHX",
+  "id": "/bobs-phx-26/",
+  "start_url": "/bobs-phx-26/",
+  "scope": "/bobs-phx-26/",
+  "display": "standalone",
+  "background_color": "#f7f5ed",
+  "theme_color": "#123f32",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
